@@ -1,0 +1,10 @@
+# Runtime dependencies on the Rubik Pi 3 (Ubuntu 24.04, Python 3.12).
+# System packages (apt): python3-venv python3-gi gir1.2-gstreamer-1.0
+#   gstreamer1.0-plugins-base gstreamer1.0-plugins-good stockfish (Stockfish 16)
+# The NPU delegate libQnnTFLiteDelegate.so comes with the Rubik Pi 3 image (/usr/lib).
+chess==1.11.2
+numpy>=1.26
+opencv-python-headless>=4.9
+ai-edge-litert>=1.2
+# Optional: FP32 .onnx models on the CPU (tools/benchmark_cnn.py)
+onnxruntime>=1.17

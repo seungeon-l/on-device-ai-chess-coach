@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>On-Device Chess Coach</title>
+<style>
+:root {
+  color-scheme: light;
+  --paper: #F7F3ED;
+  --panel: #FFFFFF;
+  --ink: #302820;
+  --muted: #695E50;
+  --line: #DBD1C6;
+  --accent: #6D5140;
+  --tint: #F2EAE0;
+  --number: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, p, figure { margin: 0; }
+header { background: #FFFDF9; border-bottom: 1px solid var(--line); }
+nav, main { width: min(100%, 1176px); margin: auto; padding-inline: clamp(16px, 4vw, 48px); }
+nav { min-height: 67px; display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+h1 { display: flex; align-items: center; gap: 12px; font-size: clamp(18px, 2.2vw, 24px); font-weight: 620; letter-spacing: -.045em; }
+h1::before {
+  content: ""; width: 23px; height: 23px; flex: none; border-radius: 4px;
+  background: conic-gradient(var(--accent) 25%, #D9C5AE 0 50%, var(--accent) 0 75%, #D9C5AE 0);
+}
+#connection { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; }
+.dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: #847B72; }
+.dot.live { background: var(--accent); }
+main {
+  display: grid; grid-template-columns: minmax(0, 1.48fr) minmax(290px, 1fr);
+  align-items: start; gap: clamp(24px, 3.5vw, 48px); padding-block: clamp(20px, 3vw, 38px);
+}
+.board-section { --gutter: 20px; }
+.player {
+  margin-left: var(--gutter); min-height: 41px; padding: 7px 13px;
+  display: flex; align-items: center; gap: 9px;
+  border: 1px solid var(--line); border-radius: 8px;
+  background: #FFFFFF; font-size: 13px; font-weight: 570;
+}
+.player[data-highlight] { background: var(--tint); border-color: var(--accent); }
+.disc { width: 13px; height: 13px; flex: none; border-radius: 50%; }
+#black-player .disc { background: #2E2B29; border: 1px solid #695E50; }
+#white-player .disc { background: #FFFFFF; border: 1px solid #8A7F73; }
+.player-state { margin-left: auto; color: var(--accent); font-size: 12px; font-weight: 650; }
+.board-grid { display: grid; grid-template-columns: var(--gutter) minmax(0, 1fr); margin: 9px 0 4px; }
+.ranks, .files { display: grid; align-items: center; justify-items: center; color: var(--muted); font: 11px var(--number); }
+.ranks { grid-template-rows: repeat(8, 1fr); padding-right: 4px; }
+.files { grid-column: 2; grid-template-columns: repeat(8, 1fr); height: 21px; }
+.board { position: relative; aspect-ratio: 1; overflow: hidden; border-radius: 5px; line-height: 0; background: var(--panel); }
+#pieces, #pieces svg, .arrow { display: block; width: 100%; height: 100%; }
+#pieces .square.light { fill: #EADBC8; }
+#pieces .square.dark { fill: #A78667; }
+#pieces .square.light.lastmove { fill: #F4D3A0; }
+#pieces .square.dark.lastmove { fill: #C89960; }
+.arrow { position: absolute; inset: 0; pointer-events: none; }
+#arrow-shape { fill: #6D5140; stroke: #FFF6EB; stroke-width: .024; stroke-linejoin: round; }
+aside { display: grid; gap: 14px; }
+.state { padding: 0 1px 6px; }
+.turn { font-size: clamp(24px, 2.4vw, 32px); font-weight: 620; line-height: 1.17; letter-spacing: -.045em; }
+.detail { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.state .detail:not(:empty) { margin-top: 5px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 11px; padding: 19px 20px; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+h2 { font-size: 16px; font-weight: 620; letter-spacing: -.025em; }
+button { font: inherit; cursor: pointer; }
+button:disabled { cursor: wait; opacity: .65; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.switch { width: 40px; height: 24px; flex: none; display: flex; align-items: center; padding: 3px; border: 1px solid #817568; border-radius: 20px; background: #85796C; }
+.switch::after { content: ""; width: 16px; height: 16px; border-radius: 50%; background: #FFFFFF; }
+.switch[aria-checked=true] { justify-content: flex-end; border-color: var(--accent); background: var(--accent); }
+.switch[aria-checked=true]::after { background: #FFFFFF; }
+.answer { margin-top: 18px; }
+.wdl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.wdl span { display: block; color: var(--muted); font-size: 12px; }
+.wdl strong { display: block; font-size: clamp(19px, 2vw, 24px); letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+.bar { display: flex; height: 7px; border: 1px solid #978C80; border-radius: 7px; overflow: hidden; margin: 10px 0; }
+.bar i:nth-child(1) { background: #FBF7F1; }
+.bar i:nth-child(2) { background: #A99C8C; }
+.bar i:nth-child(3) { background: #302C29; }
+figure { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 13px; }
+figcaption { margin-bottom: 3px; font-size: 13px; font-weight: 600; }
+#chart { width: 100%; display: block; margin-top: 8px; }
+#chart text { fill: var(--muted); font: 10px var(--number); }
+#trend { stroke: var(--accent); } #tip { fill: var(--accent); }
+#candidates { display: grid; gap: 5px; }
+.candidate-head, .candidate {
+  display: grid; grid-template-columns: minmax(0, 1fr) 66px 66px;
+  align-items: center; column-gap: 8px; padding: 8px 10px;
+  text-align: right; font-variant-numeric: tabular-nums;
+}
+.candidate-head { padding-block: 0 6px; border-inline: 1px solid transparent; color: var(--muted); font-size: 12px; }
+.candidate-head span:first-child, .move-label { text-align: left; }
+.candidate { width: 100%; background: transparent; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); font-size: 13px; }
+.candidate:hover { background: #F7F2EB; }
+.candidate[aria-pressed=true] { background: var(--tint); border-color: var(--accent); }
+.candidate strong, .candidate small { display: block; }
+.candidate strong { font-size: 15px; }
+.candidate small, .delta { color: var(--muted); font-size: 12px; }
+#move-note { margin-top: 9px; }
+.rematch p { margin-bottom: 12px; font-weight: 600; }
+.action { border: 0; border-radius: 7px; padding: 8px 14px; color: #FFFFFF; background: var(--accent); font-size: 14px; font-weight: 600; }
+.secondary { color: var(--accent); background: transparent; }
+@media (min-width: 761px) and (max-height: 850px) {
+  main { max-width: clamp(885px, calc(158svh - 220px), 1176px); padding-block: 20px; }
+}
+@media (max-width: 760px) {
+  main { grid-template-columns: 1fr; max-width: 620px; gap: 20px; }
+  nav { min-height: 59px; }
+  .panel { padding: 16px 18px; }
+}
+@media (max-width: 520px) {
+  nav { align-items: flex-start; flex-direction: column; justify-content: center; gap: 3px; padding-block: 10px; }
+  #connection { margin-left: 35px; }
+  .board-section { --gutter: 15px; }
+}
+</style>
+</head>
+<body>
+<header><nav><h1>On-Device Chess Coach</h1><div id="connection" role="status"><i id="dot" class="dot"></i><span id="connection-text">Connecting…</span></div></nav></header>
+<main>
+<section class="board-section" aria-label="Chessboard">
+<div class="player" id="black-player">
+  <span class="disc" aria-hidden="true"></span><span>Black Player</span>
+  <span class="player-state" id="black-state"></span>
+</div>
+<div class="board-grid">
+<div class="ranks" aria-hidden="true"><span>8</span><span>7</span><span>6</span><span>5</span><span>4</span><span>3</span><span>2</span><span>1</span></div>
+<div class="board" role="img" aria-label="Chessboard with White at the bottom"><div id="pieces"></div>
+<svg class="arrow" id="arrow" hidden viewBox="0 0 8 8" aria-hidden="true"><polygon id="arrow-shape" fill-opacity=".95"/></svg></div>
+<div class="files" aria-hidden="true"><span>a</span><span>b</span><span>c</span><span>d</span><span>e</span><span>f</span><span>g</span><span>h</span></div></div>
+<div class="player" id="white-player">
+  <span class="disc" aria-hidden="true"></span><span>White Player</span>
+  <span class="player-state" id="white-state"></span>
+</div>
+</section>
+<aside>
+<div class="state" aria-live="polite"><p class="turn" id="turn">Waiting for setup</p><p class="detail" id="last"></p><p class="detail" id="status"></p></div>
+<section id="rematch" class="panel rematch" hidden><p id="rematch-question">Play another game?</p>
+<button class="action" id="new-game" type="button">Play again</button>
+<button class="action secondary" id="review" type="button">Review board</button>
+<span class="detail" id="restart-status" role="status"></span></section>
+<section class="panel"><div class="row"><h2 id="odds-label">Win probabilities</h2><button type="button" class="switch" role="switch" aria-labelledby="odds-label" aria-controls="odds" aria-checked="false" id="odds-switch"></button></div>
+<div class="answer" id="odds" hidden><div id="wdl-values"><div class="wdl"><div><span>White win</span><strong id="white"></strong></div><div><span>Draw</span><strong id="draw"></strong></div><div><span>Black win</span><strong id="black"></strong></div></div>
+<div class="bar" aria-hidden="true"><i></i><i></i><i></i></div></div><p class="detail" id="odds-note"></p>
+<figure id="history" hidden><figcaption>Win probability history</figcaption><p class="detail">White win % − Black win %</p>
+<svg id="chart" viewBox="0 0 320 124" role="img" aria-labelledby="chart-title chart-desc"><title id="chart-title">White advantage by ply</title>
+<desc id="chart-desc">White win probability minus Black win probability. Zero is level. Each ply is one player's move.</desc>
+<g fill="none" stroke="#E6DED4"><path d="M53 12 H309 M53 100 H309"/></g>
+<path d="M53 56 H309" stroke="#9D8E7E" stroke-dasharray="3 3"/>
+<g text-anchor="end"><text x="47" y="15">+100</text><text x="47" y="59">Even · 0</text><text x="47" y="103">−100</text></g>
+<polyline id="trend" fill="none" stroke-width="2.4" stroke-linejoin="round"/><circle id="tip" r="3.2"/>
+<text x="53" y="120">Start</text><text x="309" y="120" text-anchor="end" id="ply"></text></svg></figure></div></section>
+<section class="panel"><div class="row"><h2 id="hint-label">Suggested moves</h2><button type="button" class="switch" role="switch" aria-labelledby="hint-label" aria-controls="hint" aria-checked="false" id="hint-switch"></button></div>
+<div class="answer" id="hint" hidden><div id="candidate-head" class="candidate-head" aria-hidden="true" hidden>
+  <span>Move</span><span>Win chance</span><span>Change</span>
+</div><div id="candidates"></div><p class="detail" id="move-note"></p></div></section>
+</aside></main>
+<script>
+const el = id => document.getElementById(id);
+const enabled = id => el(id + '-switch').getAttribute('aria-checked') === 'true';
+let state = null;
+let selected = 0;
+let reviewing = false;
+let resetEpoch = 0;
+let restarting = false;
+
+const messages = {
+  waiting:'Capture the standard starting position.',
+  need_setup:'Check the starting position and capture it again.',
+  uncertain:'Move unclear. Capture this position again before playing on.',
+  unchanged:'The same position was observed again.',
+  engine_error:'Analysis unavailable. Check the engine and send the position again.'
+};
+
+function drawArrow(move) {
+  const point = square => [square.charCodeAt(0)-97+.5, 8-Number(square[1])+.5];
+  const [x,y] = point(move.from), [tx,ty] = point(move.to);
+  const length = Math.hypot(tx-x,ty-y), dx=(tx-x)/length, dy=(ty-y)/length;
+  const p = (along,across) => [x+along*dx-across*dy, y+along*dy+across*dx].join(',');
+  const tip=length-.08, neck=tip-.38;
+  const points=[p(.2,.075),p(neck,.075),p(neck,.19),p(tip,0),p(neck,-.19),p(neck,-.075),p(.2,-.075)];
+  el('arrow-shape').setAttribute('points',points.join(' '));
+}
+
+function renderHistory(history) {
+  el('history').hidden = !history.length;
+  if (!history.length) return;
+  const lastPly = history[history.length-1].ply;
+  const points = history.map(({ply,wdl}) => [
+    53 + 256 * ply / Math.max(1,lastPly),
+    56 - 44 * (wdl[0]-wdl[2]) / 100
+  ]);
+  el('trend').setAttribute('points',points.map(p=>p.join(',')).join(' '));
+  const [x,y] = points[points.length-1];
+  el('tip').setAttribute('cx',x); el('tip').setAttribute('cy',y);
+  el('ply').textContent = lastPly ? 'Ply ' + lastPly : '';
+}
+
+function renderOdds() {
+  const a=state?.analysis;
+  el('odds').hidden=!enabled('odds');
+  el('wdl-values').hidden=!a;
+  if (a) {
+    const bars=document.querySelectorAll('.bar i');
+    ['white','draw','black'].forEach((id,i)=>{
+      el(id).textContent=a.wdl[i].toFixed(1)+'%';
+      bars[i].style.width=a.wdl[i]+'%';
+    });
+  }
+  const notes={engine:'Stockfish self-play estimate.',score:'Estimated from the engine score.',result:'Final result.'};
+  el('odds-note').textContent=a ? notes[a.source] : 'Waiting for an evaluated position.';
+  renderHistory(state?.history ?? []);
+}
+
+function selectMove(index) {
+  selected=index;
+  const buttons=el('candidates').querySelectorAll('button');
+  buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===selected)));
+  const move=state?.analysis?.moves[selected];
+  el('arrow').toggleAttribute('hidden', !move || !enabled('hint'));
+  if (move && enabled('hint')) drawArrow(move);
+}
+
+function renderMoves() {
+  const a=state?.analysis;
+  el('hint').hidden=!enabled('hint');
+  const list=el('candidates');
+  list.replaceChildren();
+  el('candidate-head').hidden = !a?.moves.length;
+  for (const [i,move] of (a?.moves ?? []).entries()) {
+    const row=document.createElement('button');
+    row.type='button'; row.className='candidate';
+    const label=document.createElement('span');
+    label.className='move-label';
+    const san=document.createElement('strong'), path=document.createElement('small');
+    san.textContent=(i+1)+'. '+move.san; path.textContent=move.from+' → '+move.to;
+    const win=document.createElement('span'), delta=document.createElement('span');
+    delta.className='delta';
+    win.textContent=move.win_pct.toFixed(1)+'%';
+    delta.textContent=(move.delta_pp>0?'+':'')+move.delta_pp.toFixed(1)+' pp';
+    row.setAttribute('aria-label', move.san+', win chance '+win.textContent+', change '+delta.textContent);
+    label.append(san,path); row.append(label,win,delta);
+    row.addEventListener('click',()=>selectMove(i)); list.append(row);
+  }
+  if (a?.moves.length) {
+    const side=state.turn==='white'?'White':'Black';
+    el('move-note').textContent=side+' win chance. Change in percentage points from the current position.';
+  } else {
+    el('move-note').textContent=a?.result?'Game complete.':'Waiting for an evaluated position.';
+  }
+  selectMove(selected);
+}
+
+function display(s) {
+  const newGame=state?.game_id!==s.game_id;
+  if (newGame || state?.ply!==s.ply) selected=0;
+  if (newGame) {reviewing=false; el('restart-status').textContent='';}
+  state=s;
+  el('pieces').innerHTML=s.svg;
+  const result=s.analysis?.result;
+  const outcomes={'1-0':'White wins','0-1':'Black wins','1/2-1/2':'Draw'};
+  for (const side of ['white', 'black']) {
+    let badge = '';
+    if (result === '1/2-1/2') badge = 'Draw';
+    else if (result === (side === 'white' ? '1-0' : '0-1')) badge = 'Winner';
+    else if (!result && s.ready && s.turn === side) badge = 'To move';
+    el(side + '-state').textContent = badge;
+    el(side + '-player').toggleAttribute('data-highlight', Boolean(badge));
+  }
+  el('turn').textContent=result ? outcomes[result] : (s.ready?(s.turn==='white'?'White to move':'Black to move'):'Waiting for setup');
+  el('last').textContent=s.last_move?'Last move · '+s.last_move.san+(result?' · '+result:''):(s.ready?'Starting position':'');
+  el('status').textContent=result?'':(messages[s.status]??'');
+  el('rematch').hidden=!result;
+  el('rematch-question').hidden=reviewing; el('review').hidden=reviewing;
+  el('new-game').textContent=reviewing?'Start a new game':'Play again';
+  renderOdds(); renderMoves();
+}
+
+for (const id of ['odds','hint']) {
+  el(id+'-switch').addEventListener('click',()=>{
+    el(id+'-switch').setAttribute('aria-checked',String(!enabled(id)));
+    if (id==='odds') renderOdds(); else renderMoves();
+  });
+}
+el('review').addEventListener('click',()=>{ reviewing=true; display(state); });
+el('new-game').addEventListener('click',async()=>{
+  if (restarting || !state?.analysis?.result) return;
+  restarting=true; resetEpoch++;
+  el('new-game').disabled=true; el('restart-status').textContent='Starting…';
+  try {
+    const response=await fetch('/api/rematch',{method:'POST',headers:{'If-Match':'"'+state.game_id+'"'}});
+    if (!response.ok) throw Error();
+    display(await response.json());
+  } catch {
+    el('restart-status').textContent='Refresh the board and try again.';
+  } finally {
+    restarting=false; el('new-game').disabled=false;
+  }
+});
+
+async function refresh() {
+  const epoch=resetEpoch;
+  if (!restarting) {
+    try {
+      const response=await fetch('/api/state?since='+(state?.version??''),{cache:'no-store'});
+      if (!response.ok) throw Error();
+      const fresh=response.status===204?null:await response.json();
+      if (epoch===resetEpoch) {
+        if (fresh) display(fresh);
+        el('connection-text').textContent=(state?.engine??'Engine')+' · Connected';
+        el('dot').classList.add('live');
+      }
+    } catch {
+      if (epoch===resetEpoch) {el('connection-text').textContent='Disconnected · Reconnecting'; el('dot').classList.remove('live');}
+    }
+  }
+  setTimeout(refresh,450);
+}
+refresh();
+</script>
+</body></html>

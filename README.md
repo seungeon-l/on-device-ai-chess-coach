@@ -4,7 +4,7 @@ Real-time chess coaching for an ordinary board. A camera watches the game, and a
 
 ## Demo
 
-<!-- DEMO VIDEO: on GitHub, edit this README, delete this line and drag demo_video.mp4 here -->
+https://github.com/user-attachments/assets/b036cee2-994f-4447-b1eb-6f7df7564673
 
 *Playing on a real board while the coach page follows each move, 2× speed.*
 
